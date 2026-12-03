@@ -26,7 +26,7 @@ constexpr uint32_t BACKOFF_START_MS = 1000;    // first MQTT retry after 1 s ...
 constexpr uint32_t BACKOFF_MAX_MS   = 30000;   // ... doubling up to 30 s
 
 constexpr uint32_t SENSOR_POLL_MS = 250;
-constexpr uint32_t ENVIRONMENT_PERIOD_MS = 5UL * 60UL * 1000UL;
+constexpr uint32_t ENVIRONMENT_PERIOD_MS = 1UL * 60UL * 1000UL;
 constexpr float DISTANCE_EVENT_THRESHOLD_MM = 100.0f;
 constexpr float ACCELERATION_EVENT_THRESHOLD_MPS2 = 3.0f;
 
@@ -49,7 +49,6 @@ const String TOPIC_EVENTS = String("iot/") + TEAM_ID + "/events";
 const String TOPIC_ENVIRONMENT = String("iot/") + TEAM_ID + "/environment";
 const String TOPIC_CMD = String("iot/") + TEAM_ID + "/cmd";
 const String TOPIC_STATUS    = String("iot/") + TEAM_ID + "/status";
-const String TOPIC_PUBKEY    = String("iot/") + TEAM_ID + "/pubkey";
 
 String clientId;               // "iot-T00-<chip id>", unique per board
 
@@ -194,15 +193,48 @@ const char* mqttStateText(int s) {
   }
 }
 
-bool signPayload(const char* payload, char* signatureHex) {
-  if (!eccSigning || payload == nullptr) return false;
+bool signPayload(const char* payload, char* signatureHex, const char** failureReason) {
+  if (!eccSigning) {
+    *failureReason = "ATECC608A is not initialized";
+    return false;
+  }
+  if (payload == nullptr || signatureHex == nullptr) {
+    *failureReason = "missing payload or signature buffer";
+    return false;
+  }
 
   const mbedtls_md_info_t* mdInfo = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+  if (mdInfo == nullptr) {
+    *failureReason = "SHA-256 is unavailable";
+    return false;
+  }
+
   uint8_t digest[32];
-  if (mdInfo == nullptr ||
-      mbedtls_md(mdInfo, reinterpret_cast<const unsigned char*>(payload),
-                 strlen(payload), digest) != 0 ||
-      !atecc.createSignature(digest, 0)) {
+  const int hashResult = mbedtls_md(mdInfo,
+                                    reinterpret_cast<const unsigned char*>(payload),
+                                    strlen(payload), digest);
+  if (hashResult != 0) {
+    Serial.print("SHA-256 failed with mbedTLS error ");
+    Serial.println(hashResult);
+    *failureReason = "SHA-256 digest failed";
+    return false;
+  }
+
+  const char* chipFailure = "ATECC608A signing command failed";
+  bool signedDigest = false;
+  for (uint8_t attempt = 0; attempt < 2; ++attempt) {
+    if (!atecc.loadTempKey(digest)) {
+      chipFailure = "ATECC608A could not load digest into TempKey (Nonce/I2C response)";
+    } else if (!atecc.signTempKey(0)) {
+      chipFailure = "ATECC608A Sign command failed (slot 0/I2C response)";
+    } else {
+      signedDigest = true;
+      break;
+    }
+    if (attempt == 0) delay(100);
+  }
+  if (!signedDigest) {
+    *failureReason = chipFailure;
     return false;
   }
 
@@ -210,26 +242,39 @@ bool signPayload(const char* payload, char* signatureHex) {
   return true;
 }
 
-bool makeSignedPayload(const char* payload, char* signedPayload, size_t capacity) {
+bool makeSignedPayload(const char* payload, char* signedPayload, size_t capacity,
+                       const char** failureReason) {
+  if (failureReason == nullptr) return false;
+  *failureReason = "invalid signed-payload arguments";
   if (payload == nullptr || signedPayload == nullptr || capacity == 0) return false;
+
   const size_t payloadLength = strlen(payload);
-  if (payloadLength < 2 || payload[payloadLength - 1] != '}') return false;
+  if (payloadLength < 2 || payload[payloadLength - 1] != '}') {
+    *failureReason = "unsigned payload is not a JSON object";
+    return false;
+  }
 
   char signatureHex[129];
-  if (!signPayload(payload, signatureHex)) return false;
+  if (!signPayload(payload, signatureHex, failureReason)) return false;
 
   // Sign the exact unsigned JSON bytes, then append the P-256 r||s signature as hex.
   const int written = snprintf(signedPayload, capacity,
                                "%.*s,\"signature\":\"%s\"}",
                                static_cast<int>(payloadLength - 1), payload,
                                signatureHex);
-  return written >= 0 && static_cast<size_t>(written) < capacity;
+  if (written < 0 || static_cast<size_t>(written) >= capacity) {
+    *failureReason = "signed payload exceeds output buffer";
+    return false;
+  }
+  return true;
 }
 
 bool publishSigned(const String& topic, const char* payload, bool retained = false) {
   char signedPayload[384];
-  if (!makeSignedPayload(payload, signedPayload, sizeof(signedPayload))) {
-    Serial.println("MQTT: failed to sign payload; not publishing");
+  const char* failureReason = nullptr;
+  if (!makeSignedPayload(payload, signedPayload, sizeof(signedPayload), &failureReason)) {
+    Serial.print("MQTT: failed to sign payload: ");
+    Serial.println(failureReason);
     return false;
   }
   return mqtt.publish(topic.c_str(), signedPayload, retained);
@@ -255,8 +300,11 @@ bool mqttConnect() {
   char willUnsignedPayload[96];
   snprintf(willUnsignedPayload, sizeof(willUnsignedPayload),
            "{\"seq\":%lu,\"status\":\"offline\"}", (unsigned long)seqNo++);
-  if (!makeSignedPayload(willUnsignedPayload, willPayload, sizeof(willPayload))) {
-    Serial.println("MQTT: failed to sign offline Last Will");
+  const char* failureReason = nullptr;
+  if (!makeSignedPayload(willUnsignedPayload, willPayload, sizeof(willPayload),
+                         &failureReason)) {
+    Serial.print("MQTT: failed to sign offline Last Will: ");
+    Serial.println(failureReason);
     return false;
   }
   if (!mqtt.connect(clientId.c_str(), creds.mqttUser.c_str(), creds.mqttPass.c_str(),
@@ -279,11 +327,6 @@ bool mqttConnect() {
   snprintf(publicKeyPayload, sizeof(publicKeyPayload),
            "{\"seq\":%lu,\"public_key\":\"%s\"}",
            (unsigned long)seqNo++, pubKeyHex);
-  if (!publishSigned(TOPIC_PUBKEY, publicKeyPayload, true)) {
-    Serial.println("MQTT: failed to publish signed public key");
-    mqtt.disconnect();
-    return false;
-  }
   return true;
 }
 
@@ -456,7 +499,10 @@ void initSecureElement() {
     Serial.println("ATECC608A not found at 0x60. MQTT publishing requires signing.");
     return;
   }
-  atecc.readConfigZone(false);
+  if (!atecc.readConfigZone(false)) {
+    Serial.println("ATECC608A config-zone read failed; signing disabled.");
+    return;
+  }
   if(!atecc.configLockStatus || !atecc.dataOTPLockStatus) {
     Serial.println("ATECC608A NOT PROVISIONED. MQTT publishing requires signing.");
     return;
@@ -472,7 +518,10 @@ void initSecureElement() {
   Serial.print("  slot 0 locked     : ");
   Serial.println(atecc.slot0LockStatus ? "yes" : "no");
 
-  atecc.generatePublicKey(0, false);
+  if (!atecc.generatePublicKey(0, false)) {
+    Serial.println("ATECC608A could not read the slot 0 public key; signing disabled.");
+    return;
+  }
   memcpy(devicePubKey,atecc.publicKey64Bytes, 64);
   char pubKey[64*2 + 1] = {0};
   toHex(devicePubKey, 64, pubKey);

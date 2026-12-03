@@ -35,7 +35,8 @@
             [
                 "a5f0c1d2e3b40109",
                 "b9380b5be6126ec0",
-                "09f1181f3b9f6beb"
+                "09f1181f3b9f6beb",
+                "4bf7eb317d6036c7"
             ]
         ]
     },
@@ -52,8 +53,8 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 420,
-        "y": 100,
+        "x": 510,
+        "y": 40,
         "wires": []
     },
     {
@@ -89,30 +90,6 @@
         ]
     },
     {
-        "id": "a5f0c1d2e3b4010b",
-        "type": "ui-text",
-        "z": "a5f0c1d2e3b40001",
-        "group": "a5f0c1d2e3b40013",
-        "order": 1,
-        "width": 6,
-        "height": 1,
-        "name": "Device status text",
-        "label": "Device status",
-        "format": "{{msg.payload.status}}",
-        "layout": "row-spread",
-        "style": false,
-        "font": "",
-        "fontSize": 16,
-        "color": "#717171",
-        "wrapText": false,
-        "className": "",
-        "value": "payload",
-        "valueType": "msg",
-        "x": 330,
-        "y": 320,
-        "wires": []
-    },
-    {
         "id": "a5f0c1d2e3b4010c",
         "type": "function",
         "z": "a5f0c1d2e3b40001",
@@ -129,32 +106,9 @@
         "wires": [
             [
                 "a5f0c1d2e3b4010d",
-                "a5f0c1d2e3b4010e"
+                "a5f0c1d2e3b4010e",
+                "d24cd2cd5f461d06"
             ]
-        ]
-    },
-    {
-        "id": "a5f0c1d2e3b4010d",
-        "type": "ui-notification",
-        "z": "a5f0c1d2e3b40001",
-        "ui": "a5f0c1d2e3b40010",
-        "position": "top right",
-        "colorDefault": false,
-        "color": "#c62828",
-        "displayTime": "0",
-        "showCountdown": false,
-        "outputs": 1,
-        "allowDismiss": true,
-        "dismissText": "Dismiss",
-        "allowConfirm": false,
-        "confirmText": "Confirm",
-        "raw": false,
-        "className": "",
-        "name": "Device offline alert (dismissible)",
-        "x": 800,
-        "y": 320,
-        "wires": [
-            []
         ]
     },
     {
@@ -206,12 +160,306 @@
         ]
     },
     {
+        "id": "89e191a95ba19601",
+        "type": "function",
+        "z": "a5f0c1d2e3b40001",
+        "name": "Notify on online transition",
+        "func": "const status = msg.payload && msg.payload.status;\nif (status !== 'online' && status !== 'offline') return null;\nconst previous = context.get('state');\ncontext.set('state', status);\nif (previous === 'offline' && status === 'online') {\n    return { payload: 'Device is back online at ' + msg.timestamp.toLocaleTimeString() };\n}\nreturn null;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 460,
+        "y": 400,
+        "wires": [
+            [
+                "7c04ab70def84f0b",
+                "a5f0c1d2e3b4010e",
+                "d24cd2cd5f461d06"
+            ]
+        ]
+    },
+    {
+        "id": "0fba6f1d4f2bb9f6",
+        "type": "change",
+        "z": "a5f0c1d2e3b40001",
+        "name": "",
+        "rules": [
+            {
+                "t": "set",
+                "p": "timestamp",
+                "pt": "msg",
+                "to": "object",
+                "tot": "date"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 190,
+        "y": 440,
+        "wires": [
+            [
+                "a5f0c1d2e3b4010c",
+                "89e191a95ba19601"
+            ]
+        ]
+    },
+    {
+        "id": "09f1181f3b9f6beb",
+        "type": "function",
+        "z": "a5f0c1d2e3b40001",
+        "name": "Read acceleration (m/s²)",
+        "func": "const value = msg.payload && msg.payload.acceleration;\nif (!Number.isFinite(value)) return null;\nmsg.topic = 'Acceleration';\nmsg.payload = value;\nmsg.timestamp = Date.now();\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 150,
+        "y": 220,
+        "wires": [
+            [
+                "7da7cdf2b4768b75",
+                "e29505a168937888"
+            ]
+        ]
+    },
+    {
+        "id": "e72a2a82f5e94501",
+        "type": "mqtt in",
+        "z": "a5f0c1d2e3b40001",
+        "name": "Sensor change events",
+        "topic": "iot/recon/events",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "a5f0c1d2e3b40020",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 560,
+        "wires": [
+            [
+                "e72a2a82f5e94502"
+            ]
+        ]
+    },
+    {
+        "id": "e72a2a82f5e94502",
+        "type": "function",
+        "z": "a5f0c1d2e3b40001",
+        "name": "Format event alert",
+        "func": "const event = msg.payload;\nif (!event || typeof event !== 'object' || !Number.isFinite(event.seq) || !Number.isFinite(event.timestamp)) {\n    node.warn('Ignoring malformed event payload');\n    return null;\n}\nmsg.payload = 'ALERT: significant sensor change (event ' + event.seq + ', timestamp ' + event.timestamp + ')';\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 390,
+        "y": 560,
+        "wires": [
+            [
+                "e72a2a82f5e94503",
+                "e72a2a82f5e94504",
+                "c4c463209754aa92"
+            ]
+        ]
+    },
+    {
+        "id": "e72a2a82f5e94504",
+        "type": "debug",
+        "z": "a5f0c1d2e3b40001",
+        "name": "Sensor events",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 700,
+        "y": 580,
+        "wires": []
+    },
+    {
+        "id": "e72a2a82f5e94509",
+        "type": "function",
+        "z": "a5f0c1d2e3b40001",
+        "name": "Build command JSON",
+        "func": "const cmd = msg.payload;\nif (!['arm', 'disarm', 'dismiss'].includes(cmd)) {\n    node.warn('Ignoring unsupported command');\n    return null;\n}\nconst seq = flow.get('reconCommandSeq') || 0;\nflow.set('reconCommandSeq', seq + 1);\nmsg.topic = 'iot/recon/cmd';\nmsg.payload = JSON.stringify({ seq: seq, cmd: cmd });\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 420,
+        "y": 760,
+        "wires": [
+            [
+                "e72a2a82f5e94510",
+                "8a95cebf5a6fc967"
+            ]
+        ]
+    },
+    {
+        "id": "e72a2a82f5e94510",
+        "type": "mqtt out",
+        "z": "a5f0c1d2e3b40001",
+        "name": "Publish device command",
+        "topic": "iot/recon/cmd",
+        "qos": "1",
+        "retain": "false",
+        "broker": "a5f0c1d2e3b40020",
+        "x": 690,
+        "y": 760,
+        "wires": []
+    },
+    {
+        "id": "e72a2a82f5e94506",
+        "type": "ui-button",
+        "z": "a5f0c1d2e3b40001",
+        "group": "e72a2a82f5e94505",
+        "name": "Arm device",
+        "label": "Arm",
+        "order": 1,
+        "width": "2",
+        "height": "1",
+        "emulateClick": false,
+        "tooltip": "Enable motion alerts",
+        "color": "",
+        "bgcolor": "",
+        "className": "",
+        "icon": "",
+        "iconPosition": "left",
+        "payload": "arm",
+        "payloadType": "str",
+        "topic": "",
+        "topicType": "str",
+        "buttonColor": "#2e7d32",
+        "textColor": "#ffffff",
+        "iconColor": "",
+        "enableClick": true,
+        "enablePointerdown": false,
+        "pointerdownPayload": "",
+        "pointerdownPayloadType": "str",
+        "enablePointerup": false,
+        "pointerupPayload": "",
+        "pointerupPayloadType": "str",
+        "x": 150,
+        "y": 700,
+        "wires": [
+            [
+                "e72a2a82f5e94509"
+            ]
+        ]
+    },
+    {
+        "id": "e72a2a82f5e94507",
+        "type": "ui-button",
+        "z": "a5f0c1d2e3b40001",
+        "group": "e72a2a82f5e94505",
+        "name": "Disarm device",
+        "label": "Disarm",
+        "order": 2,
+        "width": "2",
+        "height": "1",
+        "emulateClick": false,
+        "tooltip": "Disable motion alerts",
+        "color": "",
+        "bgcolor": "",
+        "className": "",
+        "icon": "",
+        "iconPosition": "left",
+        "payload": "disarm",
+        "payloadType": "str",
+        "topic": "",
+        "topicType": "str",
+        "buttonColor": "#c62828",
+        "textColor": "#ffffff",
+        "iconColor": "",
+        "enableClick": true,
+        "x": 150,
+        "y": 760,
+        "wires": [
+            [
+                "e72a2a82f5e94509"
+            ]
+        ]
+    },
+    {
+        "id": "e72a2a82f5e94508",
+        "type": "ui-button",
+        "z": "a5f0c1d2e3b40001",
+        "group": "e72a2a82f5e94505",
+        "name": "Dismiss device alert",
+        "label": "Dismiss alert",
+        "order": 3,
+        "width": "2",
+        "height": "1",
+        "emulateClick": false,
+        "tooltip": "Clear the active sensor alert",
+        "color": "",
+        "bgcolor": "",
+        "className": "",
+        "icon": "",
+        "iconPosition": "left",
+        "payload": "dismiss",
+        "payloadType": "str",
+        "topic": "",
+        "topicType": "str",
+        "buttonColor": "#455a64",
+        "textColor": "#ffffff",
+        "iconColor": "",
+        "enableClick": true,
+        "x": 150,
+        "y": 820,
+        "wires": [
+            [
+                "e72a2a82f5e94509"
+            ]
+        ]
+    },
+    {
+        "id": "a5f0c1d2e3b4010b",
+        "type": "ui-text",
+        "z": "a5f0c1d2e3b40001",
+        "group": "a5f0c1d2e3b40013",
+        "order": 2,
+        "width": 6,
+        "height": 1,
+        "name": "Device status text",
+        "label": "Device status",
+        "format": "{{msg.payload.status}}",
+        "layout": "row-spread",
+        "style": false,
+        "font": "",
+        "fontSize": 16,
+        "color": "#717171",
+        "wrapText": false,
+        "className": "",
+        "value": "payload.status",
+        "valueType": "msg",
+        "x": 330,
+        "y": 320,
+        "wires": []
+    },
+    {
         "id": "5553afb59327665a",
         "type": "ui-gauge",
         "z": "a5f0c1d2e3b40001",
         "name": "Distance (mm)",
         "group": "a5f0c1d2e3b40013",
-        "order": 0,
+        "order": 3,
         "value": "payload",
         "valueType": "msg",
         "width": 3,
@@ -253,8 +501,134 @@
         "styleRounded": true,
         "styleGlow": false,
         "className": "",
-        "x": 670,
+        "x": 680,
         "y": 240,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "e29505a168937888",
+        "type": "ui-gauge",
+        "z": "a5f0c1d2e3b40001",
+        "name": "Acceleration magnitude",
+        "group": "a5f0c1d2e3b40013",
+        "order": 1,
+        "value": "payload",
+        "valueType": "msg",
+        "width": 3,
+        "height": 3,
+        "gtype": "gauge-half",
+        "gstyle": "needle",
+        "title": "Acceleration",
+        "alwaysShowTitle": false,
+        "floatingTitlePosition": "top-left",
+        "units": "m/s²",
+        "icon": "",
+        "prefix": "",
+        "suffix": "",
+        "segments": [
+            {
+                "from": "5",
+                "color": "#5cd65c",
+                "text": "",
+                "textType": "label"
+            },
+            {
+                "from": "12",
+                "color": "#f0ad4e",
+                "text": "",
+                "textType": "label"
+            },
+            {
+                "from": "18",
+                "color": "#ea5353",
+                "text": "",
+                "textType": "label"
+            }
+        ],
+        "min": "0",
+        "max": "25",
+        "sizeThickness": 16,
+        "sizeGap": 4,
+        "sizeKeyThickness": 8,
+        "styleRounded": true,
+        "styleGlow": false,
+        "className": "",
+        "x": 460,
+        "y": 260,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "a5f0c1d2e3b4010d",
+        "type": "ui-notification",
+        "z": "a5f0c1d2e3b40001",
+        "ui": "a5f0c1d2e3b40010",
+        "position": "top right",
+        "colorDefault": false,
+        "color": "#c62828",
+        "displayTime": "0",
+        "showCountdown": false,
+        "outputs": 1,
+        "allowDismiss": true,
+        "dismissText": "Dismiss",
+        "allowConfirm": false,
+        "confirmText": "Confirm",
+        "raw": false,
+        "className": "",
+        "name": "Device offline alert (dismissible)",
+        "x": 800,
+        "y": 320,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "7c04ab70def84f0b",
+        "type": "ui-notification",
+        "z": "a5f0c1d2e3b40001",
+        "ui": "a5f0c1d2e3b40010",
+        "position": "top right",
+        "colorDefault": false,
+        "color": "#22c502",
+        "displayTime": "0",
+        "showCountdown": false,
+        "outputs": 1,
+        "allowDismiss": true,
+        "dismissText": "Dismiss",
+        "allowConfirm": false,
+        "confirmText": "Confirm",
+        "raw": false,
+        "className": "",
+        "name": "Online alert (stays until dismissed)",
+        "x": 740,
+        "y": 500,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "e72a2a82f5e94503",
+        "type": "ui-notification",
+        "z": "a5f0c1d2e3b40001",
+        "ui": "a5f0c1d2e3b40010",
+        "position": "top right",
+        "colorDefault": false,
+        "color": "#c62828",
+        "displayTime": "0",
+        "showCountdown": false,
+        "outputs": 1,
+        "allowDismiss": true,
+        "dismissText": "Dismiss",
+        "allowConfirm": false,
+        "confirmText": "Confirm",
+        "raw": false,
+        "className": "",
+        "name": "Sensor event alert",
+        "x": 680,
+        "y": 540,
         "wires": [
             []
         ]
@@ -266,7 +640,7 @@
         "group": "a5f0c1d2e3b40014",
         "name": "Distance history",
         "label": "Distance (mm)",
-        "order": 9007199254740991,
+        "order": 1,
         "chartType": "line",
         "category": "topic",
         "categoryType": "msg",
@@ -322,106 +696,13 @@
         ]
     },
     {
-        "id": "7c04ab70def84f0b",
-        "type": "ui-notification",
-        "z": "a5f0c1d2e3b40001",
-        "ui": "a5f0c1d2e3b40010",
-        "position": "top right",
-        "colorDefault": false,
-        "color": "#22c502",
-        "displayTime": "0",
-        "showCountdown": false,
-        "outputs": 1,
-        "allowDismiss": true,
-        "dismissText": "Dismiss",
-        "allowConfirm": false,
-        "confirmText": "Confirm",
-        "raw": false,
-        "className": "",
-        "name": "Online alert (stays until dismissed)",
-        "x": 740,
-        "y": 500,
-        "wires": [
-            []
-        ]
-    },
-    {
-        "id": "89e191a95ba19601",
-        "type": "function",
-        "z": "a5f0c1d2e3b40001",
-        "name": "Notify on online transition",
-        "func": "const status = msg.payload && msg.payload.status;\nif (status !== 'online' && status !== 'offline') return null;\nconst previous = context.get('state');\ncontext.set('state', status);\nif (previous === 'offline' && status === 'online') {\n    return { payload: 'Device is back online at ' + msg.timestamp.toLocaleTimeString() };\n}\nreturn null;\n",
-        "outputs": 1,
-        "timeout": 0,
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 460,
-        "y": 400,
-        "wires": [
-            [
-                "7c04ab70def84f0b"
-            ]
-        ]
-    },
-    {
-        "id": "0fba6f1d4f2bb9f6",
-        "type": "change",
-        "z": "a5f0c1d2e3b40001",
-        "name": "",
-        "rules": [
-            {
-                "t": "set",
-                "p": "timestamp",
-                "pt": "msg",
-                "to": "object",
-                "tot": "date"
-            }
-        ],
-        "action": "",
-        "property": "",
-        "from": "",
-        "to": "",
-        "reg": false,
-        "x": 190,
-        "y": 440,
-        "wires": [
-            [
-                "a5f0c1d2e3b4010c",
-                "89e191a95ba19601"
-            ]
-        ]
-    },
-    {
-        "id": "09f1181f3b9f6beb",
-        "type": "function",
-        "z": "a5f0c1d2e3b40001",
-        "name": "Read acceleration (m/s²)",
-        "func": "const value = msg.payload && msg.payload.acceleration;\nif (!Number.isFinite(value)) return null;\nmsg.topic = 'Acceleration';\nmsg.payload = value;\nmsg.timestamp = Date.now();\nreturn msg;\n",
-        "outputs": 1,
-        "timeout": 0,
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 150,
-        "y": 220,
-        "wires": [
-            [
-                "7da7cdf2b4768b75",
-                "e29505a168937888"
-            ]
-        ]
-    },
-    {
         "id": "7da7cdf2b4768b75",
         "type": "ui-chart",
         "z": "a5f0c1d2e3b40001",
         "group": "a5f0c1d2e3b40014",
         "name": "Acceleration history",
         "label": "Acceleration (m/s²)",
-        "order": 9007199254740991,
+        "order": 2,
         "chartType": "line",
         "category": "topic",
         "categoryType": "msg",
@@ -477,58 +758,178 @@
         ]
     },
     {
-        "id": "e29505a168937888",
-        "type": "ui-gauge",
+        "id": "4417c3d2784ffc9d",
+        "type": "file",
         "z": "a5f0c1d2e3b40001",
-        "name": "Acceleration magnitude",
-        "group": "a5f0c1d2e3b40013",
-        "order": 0,
-        "value": "payload",
-        "valueType": "msg",
-        "width": 3,
-        "height": 3,
-        "gtype": "gauge-half",
-        "gstyle": "needle",
-        "title": "Acceleration",
-        "alwaysShowTitle": false,
-        "floatingTitlePosition": "top-left",
-        "units": "m/s²",
-        "icon": "",
-        "prefix": "",
-        "suffix": "",
-        "segments": [
-            {
-                "from": "5",
-                "color": "#5cd65c",
-                "text": "",
-                "textType": "label"
-            },
-            {
-                "from": "12",
-                "color": "#f0ad4e",
-                "text": "",
-                "textType": "label"
-            },
-            {
-                "from": "18",
-                "color": "#ea5353",
-                "text": "",
-                "textType": "label"
-            }
-        ],
-        "min": "0",
-        "max": "25",
-        "sizeThickness": 16,
-        "sizeGap": 4,
-        "sizeKeyThickness": 8,
-        "styleRounded": true,
-        "styleGlow": false,
-        "className": "",
-        "x": 460,
-        "y": 260,
+        "d": true,
+        "name": "",
+        "filename": "/data/reliability_log",
+        "filenameType": "str",
+        "appendNewline": true,
+        "createDir": false,
+        "overwriteFile": "false",
+        "encoding": "none",
+        "x": 1170,
+        "y": 160,
         "wires": [
             []
         ]
+    },
+    {
+        "id": "c128f1e2de03ab45",
+        "type": "link in",
+        "z": "a5f0c1d2e3b40001",
+        "name": "link in 1",
+        "links": [
+            "4bf7eb317d6036c7",
+            "d24cd2cd5f461d06",
+            "c4c463209754aa92",
+            "e7abf05329eb59ab"
+        ],
+        "x": 995,
+        "y": 380,
+        "wires": [
+            [
+                "0382094a78ab4462"
+            ]
+        ]
+    },
+    {
+        "id": "4bf7eb317d6036c7",
+        "type": "link out",
+        "z": "a5f0c1d2e3b40001",
+        "name": "link out 1",
+        "mode": "link",
+        "links": [
+            "c128f1e2de03ab45"
+        ],
+        "x": 795,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "d24cd2cd5f461d06",
+        "type": "link out",
+        "z": "a5f0c1d2e3b40001",
+        "name": "link out 2",
+        "mode": "link",
+        "links": [
+            "c128f1e2de03ab45"
+        ],
+        "x": 815,
+        "y": 360,
+        "wires": []
+    },
+    {
+        "id": "c4c463209754aa92",
+        "type": "link out",
+        "z": "a5f0c1d2e3b40001",
+        "name": "link out 3",
+        "mode": "link",
+        "links": [
+            "c128f1e2de03ab45"
+        ],
+        "x": 775,
+        "y": 680,
+        "wires": []
+    },
+    {
+        "id": "0382094a78ab4462",
+        "type": "change",
+        "z": "a5f0c1d2e3b40001",
+        "name": "add time",
+        "rules": [
+            {
+                "t": "set",
+                "p": "time",
+                "pt": "msg",
+                "to": "iso",
+                "tot": "date"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1060,
+        "y": 300,
+        "wires": [
+            [
+                "d49dfd60645c44c0"
+            ]
+        ]
+    },
+    {
+        "id": "d49dfd60645c44c0",
+        "type": "function",
+        "z": "a5f0c1d2e3b40001",
+        "name": "add time to beginning",
+        "func": "msg.payload = msg.time + \" \" + JSON.stringify(msg.payload);\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1140,
+        "y": 240,
+        "wires": [
+            [
+                "4417c3d2784ffc9d"
+            ]
+        ]
+    },
+    {
+        "id": "8a95cebf5a6fc967",
+        "type": "function",
+        "z": "a5f0c1d2e3b40001",
+        "name": "Format event alert",
+        "func": "const cmd = msg.payload;\nmsg.payload = 'Sending command to device: ' + cmd;\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 690,
+        "y": 840,
+        "wires": [
+            [
+                "e61f7e93a931ab44",
+                "e7abf05329eb59ab"
+            ]
+        ]
+    },
+    {
+        "id": "e61f7e93a931ab44",
+        "type": "debug",
+        "z": "a5f0c1d2e3b40001",
+        "name": "cmd alert",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 940,
+        "y": 800,
+        "wires": []
+    },
+    {
+        "id": "e7abf05329eb59ab",
+        "type": "link out",
+        "z": "a5f0c1d2e3b40001",
+        "name": "link out 4",
+        "mode": "link",
+        "links": [
+            "c128f1e2de03ab45"
+        ],
+        "x": 855,
+        "y": 740,
+        "wires": []
     },
     {
         "id": "a5f0c1d2e3b40020",
@@ -561,6 +962,20 @@
         "willMsg": {},
         "userProps": "",
         "sessionExpiry": ""
+    },
+    {
+        "id": "e72a2a82f5e94505",
+        "type": "ui-group",
+        "name": "Device controls",
+        "page": "a5f0c1d2e3b40012",
+        "width": 6,
+        "height": 1,
+        "order": 3,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default"
     },
     {
         "id": "a5f0c1d2e3b40013",
@@ -680,240 +1095,11 @@
         }
     },
     {
-        "id": "38fc30134d561407",
+        "id": "21ff2897c430c10a",
         "type": "global-config",
         "env": [],
         "modules": {
             "@flowfuse/node-red-dashboard": "1.36.1"
         }
-    },
-    {
-        "id": "e72a2a82f5e94501",
-        "type": "mqtt in",
-        "z": "a5f0c1d2e3b40001",
-        "name": "Sensor change events",
-        "topic": "iot/recon/events",
-        "qos": "1",
-        "datatype": "json",
-        "broker": "a5f0c1d2e3b40020",
-        "nl": false,
-        "rap": true,
-        "rh": 0,
-        "inputs": 0,
-        "x": 150,
-        "y": 560,
-        "wires": [
-            [
-                "e72a2a82f5e94502"
-            ]
-        ]
-    },
-    {
-        "id": "e72a2a82f5e94502",
-        "type": "function",
-        "z": "a5f0c1d2e3b40001",
-        "name": "Format event alert",
-        "func": "const event = msg.payload;\nif (!event || typeof event !== 'object' || !Number.isFinite(event.seq) || !Number.isFinite(event.timestamp)) {\n    node.warn('Ignoring malformed event payload');\n    return null;\n}\nmsg.payload = 'ALERT: significant sensor change (event ' + event.seq + ', timestamp ' + event.timestamp + ')';\nreturn msg;\n",
-        "outputs": 1,
-        "timeout": 0,
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 390,
-        "y": 560,
-        "wires": [
-            [
-                "e72a2a82f5e94503",
-                "e72a2a82f5e94504"
-            ]
-        ]
-    },
-    {
-        "id": "e72a2a82f5e94503",
-        "type": "ui-notification",
-        "z": "a5f0c1d2e3b40001",
-        "ui": "a5f0c1d2e3b40010",
-        "position": "top right",
-        "colorDefault": false,
-        "color": "#c62828",
-        "displayTime": "0",
-        "showCountdown": false,
-        "outputs": 1,
-        "allowDismiss": true,
-        "dismissText": "Dismiss",
-        "allowConfirm": false,
-        "confirmText": "Confirm",
-        "raw": false,
-        "className": "",
-        "name": "Sensor event alert",
-        "x": 680,
-        "y": 540,
-        "wires": [
-            []
-        ]
-    },
-    {
-        "id": "e72a2a82f5e94504",
-        "type": "debug",
-        "z": "a5f0c1d2e3b40001",
-        "name": "Sensor events",
-        "active": true,
-        "tosidebar": true,
-        "console": false,
-        "tostatus": false,
-        "complete": "payload",
-        "targetType": "msg",
-        "statusVal": "",
-        "statusType": "auto",
-        "x": 650,
-        "y": 600,
-        "wires": []
-    },
-    {
-        "id": "e72a2a82f5e94505",
-        "type": "ui-group",
-        "name": "Device controls",
-        "page": "a5f0c1d2e3b40012",
-        "width": 6,
-        "height": 1,
-        "order": 3,
-        "showTitle": true,
-        "className": "",
-        "visible": "true",
-        "disabled": "false",
-        "groupType": "default"
-    },
-    {
-        "id": "e72a2a82f5e94506",
-        "type": "ui-button",
-        "z": "a5f0c1d2e3b40001",
-        "group": "e72a2a82f5e94505",
-        "name": "Arm device",
-        "label": "Arm",
-        "order": 1,
-        "width": "2",
-        "height": "1",
-        "emulateClick": false,
-        "tooltip": "Enable motion alerts",
-        "color": "",
-        "bgcolor": "",
-        "className": "",
-        "icon": "",
-        "iconPosition": "left",
-        "payload": "arm",
-        "payloadType": "str",
-        "topic": "",
-        "topicType": "str",
-        "buttonColor": "#2e7d32",
-        "textColor": "#ffffff",
-        "iconColor": "",
-        "enableClick": true,
-        "x": 150,
-        "y": 700,
-        "wires": [
-            [
-                "e72a2a82f5e94509"
-            ]
-        ]
-    },
-    {
-        "id": "e72a2a82f5e94507",
-        "type": "ui-button",
-        "z": "a5f0c1d2e3b40001",
-        "group": "e72a2a82f5e94505",
-        "name": "Disarm device",
-        "label": "Disarm",
-        "order": 2,
-        "width": "2",
-        "height": "1",
-        "emulateClick": false,
-        "tooltip": "Disable motion alerts",
-        "color": "",
-        "bgcolor": "",
-        "className": "",
-        "icon": "",
-        "iconPosition": "left",
-        "payload": "disarm",
-        "payloadType": "str",
-        "topic": "",
-        "topicType": "str",
-        "buttonColor": "#c62828",
-        "textColor": "#ffffff",
-        "iconColor": "",
-        "enableClick": true,
-        "x": 150,
-        "y": 760,
-        "wires": [
-            [
-                "e72a2a82f5e94509"
-            ]
-        ]
-    },
-    {
-        "id": "e72a2a82f5e94508",
-        "type": "ui-button",
-        "z": "a5f0c1d2e3b40001",
-        "group": "e72a2a82f5e94505",
-        "name": "Dismiss device alert",
-        "label": "Dismiss alert",
-        "order": 3,
-        "width": "2",
-        "height": "1",
-        "emulateClick": false,
-        "tooltip": "Clear the active sensor alert",
-        "color": "",
-        "bgcolor": "",
-        "className": "",
-        "icon": "",
-        "iconPosition": "left",
-        "payload": "dismiss",
-        "payloadType": "str",
-        "topic": "",
-        "topicType": "str",
-        "buttonColor": "#455a64",
-        "textColor": "#ffffff",
-        "iconColor": "",
-        "enableClick": true,
-        "x": 150,
-        "y": 820,
-        "wires": [
-            [
-                "e72a2a82f5e94509"
-            ]
-        ]
-    },
-    {
-        "id": "e72a2a82f5e94509",
-        "type": "function",
-        "z": "a5f0c1d2e3b40001",
-        "name": "Build command JSON",
-        "func": "const cmd = msg.payload;\nif (!['arm', 'disarm', 'dismiss'].includes(cmd)) {\n    node.warn('Ignoring unsupported command');\n    return null;\n}\nconst seq = flow.get('reconCommandSeq') || 0;\nflow.set('reconCommandSeq', seq + 1);\nmsg.topic = 'iot/recon/cmd';\nmsg.payload = JSON.stringify({ seq: seq, cmd: cmd });\nreturn msg;\n",
-        "outputs": 1,
-        "timeout": 0,
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 420,
-        "y": 760,
-        "wires": [
-            [
-                "e72a2a82f5e94510"
-            ]
-        ]
-    },
-    {
-        "id": "e72a2a82f5e94510",
-        "type": "mqtt out",
-        "z": "a5f0c1d2e3b40001",
-        "name": "Publish device command",
-        "topic": "iot/recon/cmd",
-        "qos": "1",
-        "retain": "false",
-        "broker": "a5f0c1d2e3b40020",
-        "x": 690,
-        "y": 760,
-        "wires": []
     }
 ]
