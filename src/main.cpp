@@ -50,6 +50,10 @@ const String TOPIC_STATUS    = String("iot/") + TEAM_ID + "/status";
 
 String clientId;               // "iot-T00-<chip id>", unique per board
 
+ATECCX08A atecc;
+bool eccSigning = false;
+uint8_t devicePubKey[64];
+
 bool mpuOk = false;
 bool armed = false;
 bool alertActive = false;
@@ -370,6 +374,51 @@ void pollSensors() {
 }
 
 // ============================================================================================
+// Part C: device key on the ATECC608A
+// ============================================================================================
+
+void initSecureElement() {
+  if (!atecc.begin(IoTPins::ATECC608A_ADDR, Wire, Serial)) {
+    Serial.println("ATECC608A not found at 0x60. Continuing without signing.");
+    return;
+  }
+  atecc.readConfigZone(false);
+  if(!atecc.configLockStatus || !atecc.dataOTPLockStatus) {
+    Serial.println("ATECC608A NOT PROVISIONED");
+    return;
+  }
+  char serial[SERIAL_NUMBER_SIZE*2 + 1] = {0};
+  toHex(atecc.serialNumber, SERIAL_NUMBER_SIZE, serial);
+  Serial.print("ATECC608A serial ");
+  Serial.println(serial);
+  Serial.print("  config zone locked: ");
+  Serial.println(atecc.configLockStatus ? "yes" : "no");
+  Serial.print("  data/OTP locked   : ");
+  Serial.println(atecc.dataOTPLockStatus ? "yes" : "no");
+  Serial.print("  slot 0 locked     : ");
+  Serial.println(atecc.slot0LockStatus ? "yes" : "no");
+
+  atecc.generatePublicKey(0, false);
+  memcpy(devicePubKey,atecc.publicKey64Bytes, 64);
+  char pubKey[64*2 + 1] = {0};
+  toHex(devicePubKey, 64, pubKey);
+  Serial.println("Device public key (P-256, X||Y, slot 0):");
+  Serial.println(pubKey);
+  eccSigning = true;
+  mqtt.publish(TOPIC_PUBKEY.c_str(), pubKey, true);
+}
+
+bool signPayload(const char* payload, char* sigHex) {
+  uint8_t digest[32] = {0};
+  mbedtls_md(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), (const unsigned char*)payload, strlen(payload), digest);
+
+  bool success = atecc.createSignature(digest, 0);
+  toHex(atecc.signature, 64, sigHex);
+  mqtt.publish(TOPIC_SIG.c_str(), sigHex);
+  return success;
+}
+
+// ============================================================================================
 // Serial console (given)
 // ============================================================================================
 
@@ -443,6 +492,8 @@ void setup() {
   } else {
     Serial.println("MPU6050: not found at configured I2C address");
   }
+
+  initSecureElement();
 
   uint64_t chip = ESP.getEfuseMac();
   char idbuf[32];
