@@ -5,14 +5,16 @@
 #include <Preferences.h>
 #include <Wire.h>
 #include <Adafruit_MPU6050.h>
+#include <SparkFun_ATECCX08a_Arduino_Library.h>
 #include <HCSR04.h>
 #include <ArduinoJson.h>
-#include <math.h>
+#include <mbedtls/md.h>
 #include <strings.h>
 #include <time.h>
 #include "iot_common.h"
 #include "iot_display.h"
 #include "iot_provision.h"
+#include "iot_ca_certs.h"
 
 // ---------------- Team settings (not secret) ----------------
 #define TEAM_ID "recon"   // your team number from Canvas, e.g. "T07"
@@ -47,6 +49,7 @@ const String TOPIC_EVENTS = String("iot/") + TEAM_ID + "/events";
 const String TOPIC_ENVIRONMENT = String("iot/") + TEAM_ID + "/environment";
 const String TOPIC_CMD = String("iot/") + TEAM_ID + "/cmd";
 const String TOPIC_STATUS    = String("iot/") + TEAM_ID + "/status";
+const String TOPIC_PUBKEY    = String("iot/") + TEAM_ID + "/pubkey";
 
 String clientId;               // "iot-T00-<chip id>", unique per board
 
@@ -66,6 +69,17 @@ uint32_t seqNo       = 0;      // message counter: gaps in seq = lost messages
 uint32_t pubOk = 0, pubFail = 0, reconnects = 0;
 
 void mqttCallback(char* topic, byte* payload, unsigned int length);
+
+void toHex(const uint8_t* data, size_t len, char* out) {
+  static const char* digits = "0123456789abcdef";
+  for (size_t i = 0; i < len; i++) {
+    out[2 * i]     = digits[data[i] >> 4];
+    out[2 * i + 1] = digits[data[i] & 0x0F];
+  }
+  out[2 * len] = '\0';
+}
+
+
 
 // ============================================================================================
 // Part B: credentials in NVS (Preferences)
@@ -154,8 +168,9 @@ void configureMqtt() {
   //       (PubSubClient keeps the POINTER, so creds.mqttHost must not change afterwards.)
   //   (c) mqtt.setKeepAlive(MQTT_KEEPALIVE_S); mqtt.setSocketTimeout(5); mqtt.setBufferSize(512);
   
-  // CONNECTION IS ENCRYPTED, BUT WE'RE NOT VERIFYING WHO THE MQTT BROKER IS
-  net.setInsecure();
+  // CONNECTION IS ENCRYPTED, and we verify broker cert
+  net.setCACert(ISRG_ROOT_X1_PEM);
+
   mqtt.setServer(creds.mqttHost.c_str(), MQTT_PORT);   // 8883
   mqtt.setKeepAlive(MQTT_KEEPALIVE_S);                 // 15 s
   mqtt.setSocketTimeout(5);
@@ -179,11 +194,52 @@ const char* mqttStateText(int s) {
   }
 }
 
+bool signPayload(const char* payload, char* signatureHex) {
+  if (!eccSigning || payload == nullptr) return false;
+
+  const mbedtls_md_info_t* mdInfo = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+  uint8_t digest[32];
+  if (mdInfo == nullptr ||
+      mbedtls_md(mdInfo, reinterpret_cast<const unsigned char*>(payload),
+                 strlen(payload), digest) != 0 ||
+      !atecc.createSignature(digest, 0)) {
+    return false;
+  }
+
+  toHex(atecc.signature, 64, signatureHex);
+  return true;
+}
+
+bool makeSignedPayload(const char* payload, char* signedPayload, size_t capacity) {
+  if (payload == nullptr || signedPayload == nullptr || capacity == 0) return false;
+  const size_t payloadLength = strlen(payload);
+  if (payloadLength < 2 || payload[payloadLength - 1] != '}') return false;
+
+  char signatureHex[129];
+  if (!signPayload(payload, signatureHex)) return false;
+
+  // Sign the exact unsigned JSON bytes, then append the P-256 r||s signature as hex.
+  const int written = snprintf(signedPayload, capacity,
+                               "%.*s,\"signature\":\"%s\"}",
+                               static_cast<int>(payloadLength - 1), payload,
+                               signatureHex);
+  return written >= 0 && static_cast<size_t>(written) < capacity;
+}
+
+bool publishSigned(const String& topic, const char* payload, bool retained = false) {
+  char signedPayload[384];
+  if (!makeSignedPayload(payload, signedPayload, sizeof(signedPayload))) {
+    Serial.println("MQTT: failed to sign payload; not publishing");
+    return false;
+  }
+  return mqtt.publish(topic.c_str(), signedPayload, retained);
+}
+
 bool publishStatus(const char* status) {
-  char payload[64];
+  char payload[96];
   snprintf(payload, sizeof(payload), "{\"seq\":%lu,\"status\":\"%s\"}",
            (unsigned long)seqNo++, status);
-  return mqtt.publish(TOPIC_STATUS.c_str(), payload, true);
+  return publishSigned(TOPIC_STATUS, payload, true);
 }
 
 // One connection attempt. Returns true when connected and subscribed.
@@ -195,9 +251,14 @@ bool mqttConnect() {
   Serial.print(" as ");
   Serial.println(clientId);
 
-  char willPayload[64];
-  snprintf(willPayload, sizeof(willPayload), "{\"seq\":%lu,\"status\":\"offline\"}",
-           (unsigned long)seqNo++);
+  char willPayload[256];
+  char willUnsignedPayload[96];
+  snprintf(willUnsignedPayload, sizeof(willUnsignedPayload),
+           "{\"seq\":%lu,\"status\":\"offline\"}", (unsigned long)seqNo++);
+  if (!makeSignedPayload(willUnsignedPayload, willPayload, sizeof(willPayload))) {
+    Serial.println("MQTT: failed to sign offline Last Will");
+    return false;
+  }
   if (!mqtt.connect(clientId.c_str(), creds.mqttUser.c_str(), creds.mqttPass.c_str(),
                     TOPIC_STATUS.c_str(), 1, true, willPayload)) {
     return false;
@@ -209,6 +270,19 @@ bool mqttConnect() {
   }
   if (!publishStatus("online")) {
     Serial.println("MQTT: failed to publish online status");
+    mqtt.disconnect();
+    return false;
+  }
+  char pubKeyHex[129];
+  toHex(devicePubKey, sizeof(devicePubKey), pubKeyHex);
+  char publicKeyPayload[192];
+  snprintf(publicKeyPayload, sizeof(publicKeyPayload),
+           "{\"seq\":%lu,\"public_key\":\"%s\"}",
+           (unsigned long)seqNo++, pubKeyHex);
+  if (!publishSigned(TOPIC_PUBKEY, publicKeyPayload, true)) {
+    Serial.println("MQTT: failed to publish signed public key");
+    mqtt.disconnect();
+    return false;
   }
   return true;
 }
@@ -234,7 +308,7 @@ void maintainWiFi() {
 }
 
 void maintainMqtt() {
-  if (WiFi.status() != WL_CONNECTED || mqtt.connected()) return;
+  if (!eccSigning || WiFi.status() != WL_CONNECTED || mqtt.connected()) return;
 
   // TODO 5: reconnect with exponential backoff.
   //   If less than backoffMs has passed since lastMqttTry, return (do NOT block).
@@ -269,10 +343,10 @@ bool publishEvent() {
   const time_t now = time(nullptr);
   const unsigned long timestamp =
       now >= 1577836800 ? (unsigned long)now : (unsigned long)(millis() / 1000);
-  char payload[80];
+  char payload[96];
   snprintf(payload, sizeof(payload), "{\"seq\":%lu,\"timestamp\":%lu}",
            (unsigned long)seqNo++, timestamp);
-  const bool published = mqtt.publish(TOPIC_EVENTS.c_str(), payload, false);
+  const bool published = publishSigned(TOPIC_EVENTS, payload);
   if (published) alertActive = true;
   return published;
 }
@@ -289,11 +363,11 @@ bool publishEnvironment() {
     snprintf(acceleration, sizeof(acceleration), "%.3f", accelerationMagnitude);
   }
 
-  char payload[112];
+  char payload[128];
   snprintf(payload, sizeof(payload),
            "{\"seq\":%lu,\"distance\":%s,\"acceleration\":%s}",
            (unsigned long)seqNo++, distance, acceleration);
-  return mqtt.publish(TOPIC_ENVIRONMENT.c_str(), payload, false);
+  return publishSigned(TOPIC_ENVIRONMENT, payload);
 }
 
 void handleMqttCommand(const char* command) {
@@ -379,12 +453,12 @@ void pollSensors() {
 
 void initSecureElement() {
   if (!atecc.begin(IoTPins::ATECC608A_ADDR, Wire, Serial)) {
-    Serial.println("ATECC608A not found at 0x60. Continuing without signing.");
+    Serial.println("ATECC608A not found at 0x60. MQTT publishing requires signing.");
     return;
   }
   atecc.readConfigZone(false);
   if(!atecc.configLockStatus || !atecc.dataOTPLockStatus) {
-    Serial.println("ATECC608A NOT PROVISIONED");
+    Serial.println("ATECC608A NOT PROVISIONED. MQTT publishing requires signing.");
     return;
   }
   char serial[SERIAL_NUMBER_SIZE*2 + 1] = {0};
@@ -405,17 +479,6 @@ void initSecureElement() {
   Serial.println("Device public key (P-256, X||Y, slot 0):");
   Serial.println(pubKey);
   eccSigning = true;
-  mqtt.publish(TOPIC_PUBKEY.c_str(), pubKey, true);
-}
-
-bool signPayload(const char* payload, char* sigHex) {
-  uint8_t digest[32] = {0};
-  mbedtls_md(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), (const unsigned char*)payload, strlen(payload), digest);
-
-  bool success = atecc.createSignature(digest, 0);
-  toHex(atecc.signature, 64, sigHex);
-  mqtt.publish(TOPIC_SIG.c_str(), sigHex);
-  return success;
 }
 
 // ============================================================================================
@@ -483,6 +546,8 @@ void setup() {
   iotInitDisplay();
 
   HCSR04.begin(26, 25); // 26 is trigger, 25 is echo
+  
+  // MPU
   mpuOk = mpu.begin(IoTPins::MPU6050_ADDR, &Wire);
   if (mpuOk) {
     mpu.setAccelerometerRange(MPU6050_RANGE_8_G);
@@ -493,6 +558,7 @@ void setup() {
     Serial.println("MPU6050: not found at configured I2C address");
   }
 
+  //ATECC608A
   initSecureElement();
 
   uint64_t chip = ESP.getEfuseMac();
