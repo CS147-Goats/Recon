@@ -29,6 +29,12 @@ constexpr uint32_t SENSOR_POLL_MS = 250;
 constexpr uint32_t ENVIRONMENT_PERIOD_MS = 1UL * 60UL * 1000UL;
 constexpr float DISTANCE_EVENT_THRESHOLD_MM = 100.0f;
 constexpr float ACCELERATION_EVENT_THRESHOLD_MPS2 = 3.0f;
+constexpr uint32_t ALERT_AUTO_DISMISS_MS = 5UL * 60UL * 1000UL;
+constexpr uint32_t ALERT_SIGNAL_INTERVAL_MS = 250;
+constexpr uint16_t ALERT_BUZZER_FREQUENCY_HZ = 2000;
+constexpr uint8_t ALERT_LED_PINS[] = {
+  IoTPins::LED_1, IoTPins::LED_2, IoTPins::LED_3
+};
 
 // ---------------- Globals ----------------
 struct Credentials {
@@ -59,6 +65,9 @@ uint8_t devicePubKey[64];
 bool mpuOk = false;
 bool armed = false;
 bool alertActive = false;
+uint32_t alertStartedAt = 0;
+uint32_t lastAlertSignalToggle = 0;
+bool alertSignalOn = false;
 float distanceMm = NAN;
 float accelerationMagnitude = NAN;
 
@@ -68,6 +77,57 @@ uint32_t seqNo       = 0;      // message counter: gaps in seq = lost messages
 uint32_t pubOk = 0, pubFail = 0, reconnects = 0;
 
 void mqttCallback(char* topic, byte* payload, unsigned int length);
+
+void applyAlertSignal(bool on) {
+  for (uint8_t pin : ALERT_LED_PINS) {
+    digitalWrite(pin, on ? HIGH : LOW);
+  }
+  if (on) {
+    tone(IoTPins::BUZZER, ALERT_BUZZER_FREQUENCY_HZ);
+  } else {
+    noTone(IoTPins::BUZZER);
+  }
+}
+
+void initAlertOutputs() {
+  for (uint8_t pin : ALERT_LED_PINS) {
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, LOW);
+  }
+  pinMode(IoTPins::BUZZER, OUTPUT);
+  noTone(IoTPins::BUZZER);
+}
+
+void setAlertActive(bool active) {
+  if (alertActive == active) return;
+
+  alertActive = active;
+  if (active) {
+    alertStartedAt = millis();
+    lastAlertSignalToggle = alertStartedAt;
+    alertSignalOn = true;
+  } else {
+    alertSignalOn = false;
+  }
+  applyAlertSignal(alertSignalOn);
+}
+
+void updateAlert() {
+  if (!alertActive) return;
+
+  const uint32_t now = millis();
+  if (now - alertStartedAt >= ALERT_AUTO_DISMISS_MS) {
+    setAlertActive(false);
+    Serial.println("Alert auto-dismissed after 5 minutes");
+    return;
+  }
+
+  if (now - lastAlertSignalToggle >= ALERT_SIGNAL_INTERVAL_MS) {
+    lastAlertSignalToggle = now;
+    alertSignalOn = !alertSignalOn;
+    applyAlertSignal(alertSignalOn);
+  }
+}
 
 void toHex(const uint8_t* data, size_t len, char* out) {
   static const char* digits = "0123456789abcdef";
@@ -390,7 +450,7 @@ bool publishEvent() {
   snprintf(payload, sizeof(payload), "{\"seq\":%lu,\"timestamp\":%lu}",
            (unsigned long)seqNo++, timestamp);
   const bool published = publishSigned(TOPIC_EVENTS, payload);
-  if (published) alertActive = true;
+  if (published) setAlertActive(true);
   return published;
 }
 
@@ -417,16 +477,16 @@ void handleMqttCommand(const char* command) {
   if (strcasecmp(command, "arm") == 0) {
     if (armed) return;
     armed = true;
-    alertActive = false;
+    setAlertActive(false);
     Serial.println("Command: device armed");
   } else if (strcasecmp(command, "disarm") == 0) {
     if (!armed) return;
     armed = false;
-    alertActive = false;
+    setAlertActive(false);
     Serial.println("Command: device disarmed");
   } else if (strcasecmp(command, "dismiss") == 0) {
     if (!alertActive) return;
-    alertActive = false;
+    setAlertActive(false);
     Serial.println("Command: alert dismissed");
   } else {
     Serial.print("MQTT: ignored unknown command: ");
@@ -590,6 +650,7 @@ void pollConsole() {
 
 void setup() {
   iotStartSerial("Recon");
+  initAlertOutputs();
   iotInitI2C();
   iotInitSPI();
   iotInitDisplay();
@@ -642,6 +703,7 @@ void loop() {
   maintainWiFi();
   maintainMqtt();
   mqtt.loop();   // EVERY pass: sends keepalive pings, reads incoming packets
+  updateAlert();
 
   static uint32_t lastSensorPoll = 0;
   if (iotEvery(SENSOR_POLL_MS, lastSensorPoll)) {
