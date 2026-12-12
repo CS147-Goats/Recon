@@ -1,334 +1,1228 @@
 [
-  {
-    "id": "a5f0c1d2e3b40001",
-    "type": "tab",
-    "label": "Lab 5 cloud dashboard",
-    "disabled": false,
-    "info": "IoT@UCI Lab 5. Device -> HiveMQ Cloud (MQTT over TLS) -> this flow -> Dashboard at http://localhost:1880/dashboard/lab5"
-  },
-  {
-    "id": "a5f0c1d2e3b40010",
-    "type": "ui-base",
-    "name": "IoT@UCI",
-    "path": "/dashboard",
-    "appIcon": "",
-    "includeClientData": true,
-    "acceptsClientConfig": [
-      "ui-notification",
-      "ui-control"
-    ],
-    "showPathInSidebar": false,
-    "headerContent": "page",
-    "navigationStyle": "default",
-    "titleBarStyle": "default",
-    "showReconnectNotification": true,
-    "notificationDisplayTime": 1,
-    "showDisconnectNotification": true,
-    "allowInstall": false
-  },
-  {
-    "id": "a5f0c1d2e3b40011",
-    "type": "ui-theme",
-    "name": "IoT@UCI theme",
-    "colors": {
-      "surface": "#0064a4",
-      "primary": "#0064a4",
-      "bgPage": "#f8fafc",
-      "groupBg": "#ffffff",
-      "groupOutline": "#e2e8f0"
+    {
+        "id": "f32d4724a971614f",
+        "type": "tab",
+        "label": "Recon device dashboard",
+        "disabled": false,
+        "info": "ESP32 -> MQTT broker -> Node-RED dashboard for the Recon device."
     },
-    "sizes": {
-      "density": "default",
-      "pagePadding": "12px",
-      "groupGap": "12px",
-      "groupBorderRadius": "6px",
-      "widgetGap": "12px"
+    {
+        "id": "1f482b26ef998a12",
+        "type": "comment",
+        "z": "f32d4724a971614f",
+        "name": "Before deploy: configure MQTT broker",
+        "info": "1. Configure the MQTT broker host, TLS port (8883), username, and password used by the ESP32.\n2. In 'Load configured ATECC608A public key', paste the 128-character X||Y public key printed by the ESP32 over Serial. The MQTT key announcement is only matched against this configured key; it is not itself signature-verified.\n3. Enable the Node-RED Function node's external module 'crypto' if it is not already enabled.\n4. Deploy this flow. Open http://localhost:1880/dashboard/lab5. Invalid signatures are rejected and shown as alerts.",
+        "x": 210,
+        "y": 40,
+        "wires": []
+    },
+    {
+        "id": "94a91cde224bd074",
+        "type": "mqtt in",
+        "z": "f32d4724a971614f",
+        "name": "Environment readings",
+        "topic": "iot/recon/environment",
+        "qos": "1",
+        "datatype": "utf8",
+        "broker": "a5f0c1d2e3b40020",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 120,
+        "wires": [
+            [
+                "ab8d454dbf18d133"
+            ]
+        ]
+    },
+    {
+        "id": "b593f69276bfef7b",
+        "type": "debug",
+        "z": "f32d4724a971614f",
+        "name": "Raw environment JSON",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 510,
+        "y": 40,
+        "wires": []
+    },
+    {
+        "id": "f41860b28f196ddf",
+        "type": "comment",
+        "z": "f32d4724a971614f",
+        "name": "Environment payload fields",
+        "info": "The environment topic supplies distance in millimetres and acceleration magnitude in m/s² every five minutes.",
+        "x": 400,
+        "y": 160,
+        "wires": []
+    },
+    {
+        "id": "99dce9bf887cb82d",
+        "type": "mqtt in",
+        "z": "f32d4724a971614f",
+        "name": "Device status JSON (Last Will)",
+        "topic": "iot/recon/status",
+        "qos": "1",
+        "datatype": "utf8",
+        "broker": "a5f0c1d2e3b40020",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 120,
+        "y": 360,
+        "wires": [
+            [
+                "ab8d454dbf18d133"
+            ]
+        ]
+    },
+    {
+        "id": "99cb53b2a768bd24",
+        "type": "function",
+        "z": "f32d4724a971614f",
+        "name": "Notify on offline transition",
+        "func": "const status = msg.payload && msg.payload.status;\nif (status !== 'online' && status !== 'offline') return null;\nconst previous = context.get('state');\ncontext.set('state', status);\nif (previous === 'online' && status === 'offline') {\n    return { payload: 'ALERT: device went offline at ' + msg.timestamp.toLocaleTimeString() };\n}\nreturn null;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 470,
+        "y": 360,
+        "wires": [
+            [
+                "06180ba202fa3e6b",
+                "e41f40fd92bf49f5",
+                "f5f00bba5715e829"
+            ]
+        ]
+    },
+    {
+        "id": "e41f40fd92bf49f5",
+        "type": "debug",
+        "z": "f32d4724a971614f",
+        "name": "alerts",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 730,
+        "y": 420,
+        "wires": []
+    },
+    {
+        "id": "6ec9af5418ca7c51",
+        "type": "comment",
+        "z": "f32d4724a971614f",
+        "name": "Optional: email alert",
+        "info": "Install node-red-node-email (Menu > Manage palette), add an 'e-mail' output node, and wire it after 'offline detector'. Use an app password, never your UCI password. Not required for the rubric.",
+        "x": 370,
+        "y": 500,
+        "wires": []
+    },
+    {
+        "id": "2326c929f23a045d",
+        "type": "function",
+        "z": "f32d4724a971614f",
+        "name": "Read distance (mm)",
+        "func": "const value = msg.payload && msg.payload.distance;\nif (!Number.isFinite(value)) return null;\nmsg.topic = 'Distance';\nmsg.payload = value;\nmsg.timestamp = Date.now();\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 650,
+        "y": 140,
+        "wires": [
+            [
+                "c84925425414560d",
+                "934497fb87655c9a"
+            ]
+        ]
+    },
+    {
+        "id": "2f1a6d06e78dfb33",
+        "type": "function",
+        "z": "f32d4724a971614f",
+        "name": "Notify on online transition",
+        "func": "const status = msg.payload && msg.payload.status;\nif (status !== 'online' && status !== 'offline') return null;\nconst previous = context.get('state');\ncontext.set('state', status);\nif (previous === 'offline' && status === 'online') {\n    return { payload: 'Device is back online at ' + msg.timestamp.toLocaleTimeString() };\n}\nreturn null;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 460,
+        "y": 400,
+        "wires": [
+            [
+                "6dd58d3523390d96",
+                "e41f40fd92bf49f5",
+                "f5f00bba5715e829"
+            ]
+        ]
+    },
+    {
+        "id": "baae2d3aec7a3f79",
+        "type": "change",
+        "z": "f32d4724a971614f",
+        "name": "",
+        "rules": [
+            {
+                "t": "set",
+                "p": "timestamp",
+                "pt": "msg",
+                "to": "object",
+                "tot": "date"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 190,
+        "y": 440,
+        "wires": [
+            [
+                "99cb53b2a768bd24",
+                "2f1a6d06e78dfb33"
+            ]
+        ]
+    },
+    {
+        "id": "2a39bb23692078ea",
+        "type": "function",
+        "z": "f32d4724a971614f",
+        "name": "Read acceleration (m/s²)",
+        "func": "const value = msg.payload && msg.payload.acceleration;\nif (!Number.isFinite(value)) return null;\nmsg.topic = 'Acceleration';\nmsg.payload = value;\nmsg.timestamp = Date.now();\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 150,
+        "y": 220,
+        "wires": [
+            [
+                "101a710dd6e26dc3",
+                "194288b4acf23d23"
+            ]
+        ]
+    },
+    {
+        "id": "6c4c226cf79d158a",
+        "type": "mqtt in",
+        "z": "f32d4724a971614f",
+        "name": "Sensor change events",
+        "topic": "iot/recon/events",
+        "qos": "1",
+        "datatype": "utf8",
+        "broker": "a5f0c1d2e3b40020",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 560,
+        "wires": [
+            [
+                "ab8d454dbf18d133"
+            ]
+        ]
+    },
+    {
+        "id": "00e56d522e1353f2",
+        "type": "function",
+        "z": "f32d4724a971614f",
+        "name": "Format event alert",
+        "func": "const event = msg.payload;\nif (!event || typeof event !== 'object' || !Number.isFinite(event.seq) || !Number.isFinite(event.timestamp)) {\n    node.warn('Ignoring malformed event payload');\n    return null;\n}\nmsg.payload = 'ALERT: significant sensor change (event ' + event.seq + ', timestamp ' + event.timestamp + ')';\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 390,
+        "y": 560,
+        "wires": [
+            [
+                "94de33bab68f0f32",
+                "7cef66297579c98a",
+                "e8dc32f5f8b3c65a"
+            ]
+        ]
+    },
+    {
+        "id": "7cef66297579c98a",
+        "type": "debug",
+        "z": "f32d4724a971614f",
+        "name": "Sensor events",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 700,
+        "y": 580,
+        "wires": []
+    },
+    {
+        "id": "6305181dd5329120",
+        "type": "function",
+        "z": "f32d4724a971614f",
+        "name": "Build command JSON",
+        "func": "const cmd = msg.payload;\nif (!['arm', 'disarm', 'dismiss'].includes(cmd)) {\n    node.warn('Ignoring unsupported command');\n    return null;\n}\nconst seq = flow.get('reconCommandSeq') || 0;\nflow.set('reconCommandSeq', seq + 1);\nmsg.topic = 'iot/recon/cmd';\nmsg.payload = JSON.stringify({ seq: seq, cmd: cmd });\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 420,
+        "y": 760,
+        "wires": [
+            [
+                "62041b80ec7a5e35",
+                "d2223518f3b515a5"
+            ]
+        ]
+    },
+    {
+        "id": "62041b80ec7a5e35",
+        "type": "mqtt out",
+        "z": "f32d4724a971614f",
+        "name": "Publish device command",
+        "topic": "iot/recon/cmd",
+        "qos": "1",
+        "retain": "false",
+        "broker": "a5f0c1d2e3b40020",
+        "x": 690,
+        "y": 760,
+        "wires": []
+    },
+    {
+        "id": "38c3e4a626951189",
+        "type": "ui-button",
+        "z": "f32d4724a971614f",
+        "group": "e72a2a82f5e94505",
+        "name": "Arm device",
+        "label": "Arm",
+        "order": 1,
+        "width": "2",
+        "height": "1",
+        "emulateClick": false,
+        "tooltip": "Enable motion alerts",
+        "color": "",
+        "bgcolor": "",
+        "className": "",
+        "icon": "",
+        "iconPosition": "left",
+        "payload": "arm",
+        "payloadType": "str",
+        "topic": "",
+        "topicType": "str",
+        "buttonColor": "#2e7d32",
+        "textColor": "#ffffff",
+        "iconColor": "",
+        "enableClick": true,
+        "enablePointerdown": false,
+        "pointerdownPayload": "",
+        "pointerdownPayloadType": "str",
+        "enablePointerup": false,
+        "pointerupPayload": "",
+        "pointerupPayloadType": "str",
+        "x": 150,
+        "y": 700,
+        "wires": [
+            [
+                "6305181dd5329120"
+            ]
+        ]
+    },
+    {
+        "id": "6f479621b11ea3fb",
+        "type": "ui-button",
+        "z": "f32d4724a971614f",
+        "group": "e72a2a82f5e94505",
+        "name": "Disarm device",
+        "label": "Disarm",
+        "order": 2,
+        "width": "2",
+        "height": "1",
+        "emulateClick": false,
+        "tooltip": "Disable motion alerts",
+        "color": "",
+        "bgcolor": "",
+        "className": "",
+        "icon": "",
+        "iconPosition": "left",
+        "payload": "disarm",
+        "payloadType": "str",
+        "topic": "",
+        "topicType": "str",
+        "buttonColor": "#c62828",
+        "textColor": "#ffffff",
+        "iconColor": "",
+        "enableClick": true,
+        "x": 150,
+        "y": 760,
+        "wires": [
+            [
+                "6305181dd5329120"
+            ]
+        ]
+    },
+    {
+        "id": "d4d2b149dcff3cb7",
+        "type": "ui-button",
+        "z": "f32d4724a971614f",
+        "group": "e72a2a82f5e94505",
+        "name": "Dismiss device alert",
+        "label": "Dismiss alert",
+        "order": 3,
+        "width": "2",
+        "height": "1",
+        "emulateClick": false,
+        "tooltip": "Clear the active sensor alert",
+        "color": "",
+        "bgcolor": "",
+        "className": "",
+        "icon": "",
+        "iconPosition": "left",
+        "payload": "dismiss",
+        "payloadType": "str",
+        "topic": "",
+        "topicType": "str",
+        "buttonColor": "#455a64",
+        "textColor": "#ffffff",
+        "iconColor": "",
+        "enableClick": true,
+        "x": 150,
+        "y": 820,
+        "wires": [
+            [
+                "6305181dd5329120"
+            ]
+        ]
+    },
+    {
+        "id": "f1dca2403f1c2dbc",
+        "type": "ui-text",
+        "z": "f32d4724a971614f",
+        "group": "a5f0c1d2e3b40013",
+        "order": 2,
+        "width": 6,
+        "height": 1,
+        "name": "Device status text",
+        "label": "Device status",
+        "format": "{{msg.payload.status}}",
+        "layout": "row-spread",
+        "style": false,
+        "font": "",
+        "fontSize": 16,
+        "color": "#717171",
+        "wrapText": false,
+        "className": "",
+        "value": "payload.status",
+        "valueType": "msg",
+        "x": 330,
+        "y": 320,
+        "wires": []
+    },
+    {
+        "id": "c84925425414560d",
+        "type": "ui-gauge",
+        "z": "f32d4724a971614f",
+        "name": "Distance (mm)",
+        "group": "a5f0c1d2e3b40013",
+        "order": 3,
+        "value": "payload",
+        "valueType": "msg",
+        "width": 3,
+        "height": 3,
+        "gtype": "gauge-half",
+        "gstyle": "needle",
+        "title": "Distance",
+        "alwaysShowTitle": false,
+        "floatingTitlePosition": "top-left",
+        "units": "mm",
+        "icon": "",
+        "prefix": "",
+        "suffix": "",
+        "segments": [
+            {
+                "from": "1000",
+                "color": "#5cd65c",
+                "text": "",
+                "textType": "label"
+            },
+            {
+                "from": "2500",
+                "color": "#f0ad4e",
+                "text": "",
+                "textType": "label"
+            },
+            {
+                "from": "3500",
+                "color": "#ea5353",
+                "text": "",
+                "textType": "label"
+            }
+        ],
+        "min": "0",
+        "max": "4000",
+        "sizeThickness": 16,
+        "sizeGap": 4,
+        "sizeKeyThickness": 8,
+        "styleRounded": true,
+        "styleGlow": false,
+        "className": "",
+        "x": 680,
+        "y": 240,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "194288b4acf23d23",
+        "type": "ui-gauge",
+        "z": "f32d4724a971614f",
+        "name": "Acceleration magnitude",
+        "group": "a5f0c1d2e3b40013",
+        "order": 1,
+        "value": "payload",
+        "valueType": "msg",
+        "width": 3,
+        "height": 3,
+        "gtype": "gauge-half",
+        "gstyle": "needle",
+        "title": "Acceleration",
+        "alwaysShowTitle": false,
+        "floatingTitlePosition": "top-left",
+        "units": "m/s²",
+        "icon": "",
+        "prefix": "",
+        "suffix": "",
+        "segments": [
+            {
+                "from": "5",
+                "color": "#5cd65c",
+                "text": "",
+                "textType": "label"
+            },
+            {
+                "from": "12",
+                "color": "#f0ad4e",
+                "text": "",
+                "textType": "label"
+            },
+            {
+                "from": "18",
+                "color": "#ea5353",
+                "text": "",
+                "textType": "label"
+            }
+        ],
+        "min": "0",
+        "max": "25",
+        "sizeThickness": 16,
+        "sizeGap": 4,
+        "sizeKeyThickness": 8,
+        "styleRounded": true,
+        "styleGlow": false,
+        "className": "",
+        "x": 460,
+        "y": 260,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "06180ba202fa3e6b",
+        "type": "ui-notification",
+        "z": "f32d4724a971614f",
+        "ui": "a5f0c1d2e3b40010",
+        "position": "top right",
+        "colorDefault": false,
+        "color": "#c62828",
+        "displayTime": "0",
+        "showCountdown": false,
+        "outputs": 1,
+        "allowDismiss": true,
+        "dismissText": "Dismiss",
+        "allowConfirm": false,
+        "confirmText": "Confirm",
+        "raw": false,
+        "className": "",
+        "name": "Device offline alert (dismissible)",
+        "x": 800,
+        "y": 320,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "6dd58d3523390d96",
+        "type": "ui-notification",
+        "z": "f32d4724a971614f",
+        "ui": "a5f0c1d2e3b40010",
+        "position": "top right",
+        "colorDefault": false,
+        "color": "#22c502",
+        "displayTime": "0",
+        "showCountdown": false,
+        "outputs": 1,
+        "allowDismiss": true,
+        "dismissText": "Dismiss",
+        "allowConfirm": false,
+        "confirmText": "Confirm",
+        "raw": false,
+        "className": "",
+        "name": "Online alert (stays until dismissed)",
+        "x": 740,
+        "y": 500,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "94de33bab68f0f32",
+        "type": "ui-notification",
+        "z": "f32d4724a971614f",
+        "ui": "a5f0c1d2e3b40010",
+        "position": "top right",
+        "colorDefault": false,
+        "color": "#c62828",
+        "displayTime": "0",
+        "showCountdown": false,
+        "outputs": 1,
+        "allowDismiss": true,
+        "dismissText": "Dismiss",
+        "allowConfirm": false,
+        "confirmText": "Confirm",
+        "raw": false,
+        "className": "",
+        "name": "Sensor event alert",
+        "x": 680,
+        "y": 540,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "934497fb87655c9a",
+        "type": "ui-chart",
+        "z": "f32d4724a971614f",
+        "group": "a5f0c1d2e3b40014",
+        "name": "Distance history",
+        "label": "Distance (mm)",
+        "order": 1,
+        "chartType": "line",
+        "category": "topic",
+        "categoryType": "msg",
+        "xAxisLabel": "time",
+        "xAxisProperty": "",
+        "xAxisPropertyType": "timestamp",
+        "xAxisType": "time",
+        "xAxisFormat": "",
+        "xAxisFormatType": "auto",
+        "xmin": "",
+        "xmax": "",
+        "yAxisLabel": "distance (mm)",
+        "yAxisProperty": "payload",
+        "yAxisPropertyType": "msg",
+        "ymin": "",
+        "ymax": "",
+        "bins": 10,
+        "action": "append",
+        "stackSeries": false,
+        "pointShape": "circle",
+        "pointRadius": 4,
+        "showLegend": true,
+        "removeOlder": 1,
+        "removeOlderUnit": "3600",
+        "removeOlderPoints": "",
+        "colors": [
+            "#0095ff",
+            "#ff0000",
+            "#ff7f0e",
+            "#2ca02c",
+            "#a347e1",
+            "#d62728",
+            "#ff9896",
+            "#9467bd",
+            "#c5b0d5"
+        ],
+        "textColor": [
+            "#666666"
+        ],
+        "textColorDefault": true,
+        "gridColor": [
+            "#e5e5e5"
+        ],
+        "gridColorDefault": true,
+        "width": 6,
+        "height": 8,
+        "className": "",
+        "interpolation": "linear",
+        "x": 850,
+        "y": 240,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "101a710dd6e26dc3",
+        "type": "ui-chart",
+        "z": "f32d4724a971614f",
+        "group": "a5f0c1d2e3b40014",
+        "name": "Acceleration history",
+        "label": "Acceleration (m/s²)",
+        "order": 2,
+        "chartType": "line",
+        "category": "topic",
+        "categoryType": "msg",
+        "xAxisLabel": "time",
+        "xAxisProperty": "",
+        "xAxisPropertyType": "timestamp",
+        "xAxisType": "time",
+        "xAxisFormat": "",
+        "xAxisFormatType": "auto",
+        "xmin": "",
+        "xmax": "",
+        "yAxisLabel": "acceleration (m/s²)",
+        "yAxisProperty": "payload",
+        "yAxisPropertyType": "msg",
+        "ymin": "",
+        "ymax": "",
+        "bins": 10,
+        "action": "append",
+        "stackSeries": false,
+        "pointShape": "circle",
+        "pointRadius": 4,
+        "showLegend": true,
+        "removeOlder": 1,
+        "removeOlderUnit": "3600",
+        "removeOlderPoints": "",
+        "colors": [
+            "#0095ff",
+            "#ff0000",
+            "#ff7f0e",
+            "#2ca02c",
+            "#a347e1",
+            "#d62728",
+            "#ff9896",
+            "#9467bd",
+            "#c5b0d5"
+        ],
+        "textColor": [
+            "#666666"
+        ],
+        "textColorDefault": true,
+        "gridColor": [
+            "#e5e5e5"
+        ],
+        "gridColorDefault": true,
+        "width": 6,
+        "height": 8,
+        "className": "",
+        "interpolation": "linear",
+        "x": 440,
+        "y": 220,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "2874c8665c9ed789",
+        "type": "file",
+        "z": "f32d4724a971614f",
+        "name": "",
+        "filename": "/data/reliability_log",
+        "filenameType": "str",
+        "appendNewline": true,
+        "createDir": false,
+        "overwriteFile": "false",
+        "encoding": "none",
+        "x": 1170,
+        "y": 160,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "5439e33b774e3b57",
+        "type": "link in",
+        "z": "f32d4724a971614f",
+        "name": "link in 1",
+        "links": [
+            "124c737dacd779a9",
+            "f5f00bba5715e829",
+            "e8dc32f5f8b3c65a",
+            "3501c23fee0bce32"
+        ],
+        "x": 995,
+        "y": 380,
+        "wires": [
+            [
+                "50daf2558f0b7525"
+            ]
+        ]
+    },
+    {
+        "id": "124c737dacd779a9",
+        "type": "link out",
+        "z": "f32d4724a971614f",
+        "name": "link out 1",
+        "mode": "link",
+        "links": [
+            "5439e33b774e3b57"
+        ],
+        "x": 795,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "f5f00bba5715e829",
+        "type": "link out",
+        "z": "f32d4724a971614f",
+        "name": "link out 2",
+        "mode": "link",
+        "links": [
+            "5439e33b774e3b57"
+        ],
+        "x": 815,
+        "y": 360,
+        "wires": []
+    },
+    {
+        "id": "e8dc32f5f8b3c65a",
+        "type": "link out",
+        "z": "f32d4724a971614f",
+        "name": "link out 3",
+        "mode": "link",
+        "links": [
+            "5439e33b774e3b57"
+        ],
+        "x": 775,
+        "y": 680,
+        "wires": []
+    },
+    {
+        "id": "50daf2558f0b7525",
+        "type": "change",
+        "z": "f32d4724a971614f",
+        "name": "add time",
+        "rules": [
+            {
+                "t": "set",
+                "p": "time",
+                "pt": "msg",
+                "to": "iso",
+                "tot": "date"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 1060,
+        "y": 300,
+        "wires": [
+            [
+                "95db35f5df244286"
+            ]
+        ]
+    },
+    {
+        "id": "95db35f5df244286",
+        "type": "function",
+        "z": "f32d4724a971614f",
+        "name": "add time to beginning",
+        "func": "msg.payload = msg.time + \" \" + JSON.stringify(msg.payload);\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1140,
+        "y": 240,
+        "wires": [
+            [
+                "2874c8665c9ed789"
+            ]
+        ]
+    },
+    {
+        "id": "d2223518f3b515a5",
+        "type": "function",
+        "z": "f32d4724a971614f",
+        "name": "Format event alert",
+        "func": "const cmd = msg.payload;\nmsg.payload = 'Sending command to device: ' + cmd;\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 690,
+        "y": 840,
+        "wires": [
+            [
+                "f3a9d09b239bacaa",
+                "3501c23fee0bce32"
+            ]
+        ]
+    },
+    {
+        "id": "f3a9d09b239bacaa",
+        "type": "debug",
+        "z": "f32d4724a971614f",
+        "name": "cmd alert",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 940,
+        "y": 800,
+        "wires": []
+    },
+    {
+        "id": "3501c23fee0bce32",
+        "type": "link out",
+        "z": "f32d4724a971614f",
+        "name": "link out 4",
+        "mode": "link",
+        "links": [
+            "5439e33b774e3b57"
+        ],
+        "x": 855,
+        "y": 740,
+        "wires": []
+    },
+    {
+        "id": "ab8d454dbf18d133",
+        "type": "function",
+        "z": "f32d4724a971614f",
+        "name": "Verify signed device payloads",
+        "func": "const TRUSTED_PUBLIC_KEY_HEX = '1cf070ca24491ebf483a43488a8d522cb8f73b12405ab5bfe279352f41d7869a5857975d0276b35dd694292d6407e6f1c80142a6c1ee214239de4a433a6de385';\n\nfunction derInteger(bytes) {\n    let first = 0;\n    while (first < bytes.length - 1 && bytes[first] === 0) first++;\n    let value = bytes.subarray(first);\n    if (value[0] & 0x80) value = Buffer.concat([Buffer.from([0]), value]);\n    return Buffer.concat([Buffer.from([0x02, value.length]), value]);\n}\nfunction verifySignedJson(raw, publicKeyHex) {\n    if (typeof raw !== 'string') throw new Error('MQTT payload is not UTF-8 text');\n    const match = raw.match(/,\\\"signature\\\":\\\"([0-9a-f]{128})\\\"}$/i);\n    if (!match) throw new Error('missing final 64-byte signature field');\n    const data = JSON.parse(raw);\n    if (typeof data.seq !== 'number' || typeof data.signature !== 'string') throw new Error('missing seq or signature');\n    const publicPoint = Buffer.from(publicKeyHex, 'hex');\n    if (publicPoint.length !== 64) throw new Error('pinned public key must be 64 bytes');\n    const unsignedJson = raw.slice(0, match.index) + '}';\n    const keyDer = Buffer.concat([Buffer.from('3059301306072a8648ce3d020106082a8648ce3d03010703420004', 'hex'), publicPoint]);\n    const rawSignature = Buffer.from(match[1], 'hex');\n    const body = Buffer.concat([derInteger(rawSignature.subarray(0, 32)), derInteger(rawSignature.subarray(32, 64))]);\n    const derSignature = Buffer.concat([Buffer.from([0x30, body.length]), body]);\n    const verifier = crypto.createVerify('sha256');\n    verifier.update(unsignedJson, 'utf8');\n    verifier.end();\n    if (!verifier.verify({ key: keyDer, format: 'der', type: 'spki' }, derSignature)) throw new Error('signature check failed');\n    return data;\n}\nconst routeByTopic = {\n    'iot/recon/environment': 0,\n    'iot/recon/status': 1,\n    'iot/recon/events': 2\n};\nconst output = routeByTopic[msg.topic];\nif (output === undefined) return null;\nconst raw = msg.payload;\ntry {\n    const publicKeyHex = TRUSTED_PUBLIC_KEY_HEX;\n    if (!publicKeyHex) throw new Error('trusted ATECC608A public key has not been loaded');\n    msg.payload = verifySignedJson(raw, publicKeyHex);\n    msg.signatureStatus = 'Valid signature: ' + msg.topic + ' seq ' + msg.payload.seq;\n    const outputs = [null, null, null, null];\n    outputs[output] = msg;\n    return outputs;\n} catch (error) {\n    node.warn('Rejected ' + msg.topic + ': ' + error.message);\n    msg.rawPayload = raw;\n    msg.payload = 'Rejected ' + msg.topic + ' payload: ' + error.message;\n    msg.signatureStatus = 'INVALID signature: ' + msg.topic;\n    return [null, null, null, msg];\n}\n",
+        "outputs": 4,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [
+            {
+                "var": "crypto",
+                "module": "crypto"
+            }
+        ],
+        "x": 450,
+        "y": 900,
+        "wires": [
+            [
+                "b593f69276bfef7b",
+                "2326c929f23a045d",
+                "2a39bb23692078ea",
+                "124c737dacd779a9",
+                "304619544c05a9e5",
+                "44476700ff52f0a3"
+            ],
+            [
+                "f1dca2403f1c2dbc",
+                "baae2d3aec7a3f79",
+                "304619544c05a9e5",
+                "44476700ff52f0a3"
+            ],
+            [
+                "00e56d522e1353f2",
+                "304619544c05a9e5",
+                "44476700ff52f0a3"
+            ],
+            [
+                "304619544c05a9e5",
+                "3e5cf40a89f44636",
+                "52d48c877f707db4"
+            ]
+        ]
+    },
+    {
+        "id": "304619544c05a9e5",
+        "type": "ui-text",
+        "z": "f32d4724a971614f",
+        "group": "a5f0c1d2e3b40013",
+        "order": 4,
+        "width": 6,
+        "height": 1,
+        "name": "Signature verification status",
+        "label": "Message signature",
+        "format": "{{msg.signatureStatus}}",
+        "layout": "row-spread",
+        "style": false,
+        "font": "",
+        "fontSize": 14,
+        "color": "#717171",
+        "wrapText": true,
+        "className": "",
+        "value": "signatureStatus",
+        "valueType": "msg",
+        "x": 850,
+        "y": 940,
+        "wires": []
+    },
+    {
+        "id": "3e5cf40a89f44636",
+        "type": "ui-notification",
+        "z": "f32d4724a971614f",
+        "ui": "a5f0c1d2e3b40010",
+        "position": "top right",
+        "colorDefault": false,
+        "color": "#c62828",
+        "displayTime": "0",
+        "showCountdown": false,
+        "outputs": 1,
+        "allowDismiss": true,
+        "dismissText": "Dismiss",
+        "allowConfirm": false,
+        "confirmText": "Confirm",
+        "raw": false,
+        "className": "",
+        "name": "Invalid signature alert",
+        "x": 840,
+        "y": 1000,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "52d48c877f707db4",
+        "type": "debug",
+        "z": "f32d4724a971614f",
+        "name": "Rejected signed messages",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "full",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 840,
+        "y": 1040,
+        "wires": []
+    },
+    {
+        "id": "44476700ff52f0a3",
+        "type": "debug",
+        "z": "f32d4724a971614f",
+        "name": "Verified signed messages",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "full",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 850,
+        "y": 880,
+        "wires": []
+    },
+    {
+        "id": "a5f0c1d2e3b40020",
+        "type": "mqtt-broker",
+        "name": "MQTT broker (TLS)",
+        "broker": "y17a1271.ala.us-east-1.emqxsl.com",
+        "port": "8883",
+        "tls": "a5f0c1d2e3b40021",
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": true,
+        "protocolVersion": "4",
+        "keepalive": "60",
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthRetain": "false",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closeRetain": "false",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willRetain": "false",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": ""
+    },
+    {
+        "id": "e72a2a82f5e94505",
+        "type": "ui-group",
+        "name": "Device controls",
+        "page": "a5f0c1d2e3b40012",
+        "width": 6,
+        "height": 1,
+        "order": 3,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default"
+    },
+    {
+        "id": "a5f0c1d2e3b40013",
+        "type": "ui-group",
+        "name": "Device Recon",
+        "page": "a5f0c1d2e3b40012",
+        "width": 6,
+        "height": 1,
+        "order": 1,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default"
+    },
+    {
+        "id": "a5f0c1d2e3b40010",
+        "type": "ui-base",
+        "name": "IoT@UCI",
+        "path": "/dashboard",
+        "appIcon": "",
+        "includeClientData": true,
+        "acceptsClientConfig": [
+            "ui-notification",
+            "ui-control"
+        ],
+        "showPathInSidebar": false,
+        "headerContent": "page",
+        "navigationStyle": "default",
+        "titleBarStyle": "default",
+        "showReconnectNotification": true,
+        "notificationDisplayTime": 1,
+        "showDisconnectNotification": true,
+        "allowInstall": false
+    },
+    {
+        "id": "a5f0c1d2e3b40014",
+        "type": "ui-group",
+        "name": "Sensor history",
+        "page": "a5f0c1d2e3b40012",
+        "width": 6,
+        "height": 1,
+        "order": 2,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default"
+    },
+    {
+        "id": "a5f0c1d2e3b40021",
+        "type": "tls-config",
+        "name": "Verify broker (system CAs)",
+        "cert": "",
+        "key": "",
+        "ca": "",
+        "certname": "",
+        "keyname": "",
+        "caname": "",
+        "servername": "",
+        "verifyservercert": true,
+        "alpnprotocol": ""
+    },
+    {
+        "id": "a5f0c1d2e3b40012",
+        "type": "ui-page",
+        "name": "Lab 5",
+        "ui": "a5f0c1d2e3b40010",
+        "path": "/lab5",
+        "icon": "cloud",
+        "layout": "grid",
+        "theme": "a5f0c1d2e3b40011",
+        "breakpoints": [
+            {
+                "name": "Default",
+                "px": 0,
+                "cols": 3
+            },
+            {
+                "name": "Tablet",
+                "px": 576,
+                "cols": 6
+            },
+            {
+                "name": "Small Desktop",
+                "px": 768,
+                "cols": 9
+            },
+            {
+                "name": "Desktop",
+                "px": 1024,
+                "cols": 12
+            }
+        ],
+        "order": 1,
+        "className": "",
+        "visible": "true",
+        "disabled": "false"
+    },
+    {
+        "id": "a5f0c1d2e3b40011",
+        "type": "ui-theme",
+        "name": "IoT@UCI theme",
+        "colors": {
+            "surface": "#0064a4",
+            "primary": "#0064a4",
+            "bgPage": "#f8fafc",
+            "groupBg": "#ffffff",
+            "groupOutline": "#e2e8f0"
+        },
+        "sizes": {
+            "density": "default",
+            "pagePadding": "12px",
+            "groupGap": "12px",
+            "groupBorderRadius": "6px",
+            "widgetGap": "12px"
+        }
+    },
+    {
+        "id": "8c087d7e98d6a9db",
+        "type": "global-config",
+        "env": [],
+        "modules": {
+            "@flowfuse/node-red-dashboard": "1.36.1"
+        }
     }
-  },
-  {
-    "id": "a5f0c1d2e3b40012",
-    "type": "ui-page",
-    "name": "Lab 5",
-    "ui": "a5f0c1d2e3b40010",
-    "path": "/lab5",
-    "icon": "cloud",
-    "layout": "grid",
-    "theme": "a5f0c1d2e3b40011",
-    "breakpoints": [
-      {
-        "name": "Default",
-        "px": 0,
-        "cols": 3
-      },
-      {
-        "name": "Tablet",
-        "px": 576,
-        "cols": 6
-      },
-      {
-        "name": "Small Desktop",
-        "px": 768,
-        "cols": 9
-      },
-      {
-        "name": "Desktop",
-        "px": 1024,
-        "cols": 12
-      }
-    ],
-    "order": 1,
-    "className": "",
-    "visible": "true",
-    "disabled": "false"
-  },
-  {
-    "id": "a5f0c1d2e3b40013",
-    "type": "ui-group",
-    "name": "Device T11",
-    "page": "a5f0c1d2e3b40012",
-    "width": 6,
-    "height": 1,
-    "order": 1,
-    "showTitle": true,
-    "className": "",
-    "visible": "true",
-    "disabled": "false",
-    "groupType": "default"
-  },
-  {
-    "id": "a5f0c1d2e3b40014",
-    "type": "ui-group",
-    "name": "History",
-    "page": "a5f0c1d2e3b40012",
-    "width": 6,
-    "height": 1,
-    "order": 2,
-    "showTitle": true,
-    "className": "",
-    "visible": "true",
-    "disabled": "false",
-    "groupType": "default"
-  },
-  {
-    "id": "a5f0c1d2e3b40021",
-    "type": "tls-config",
-    "name": "Verify broker (system CAs)",
-    "cert": "",
-    "key": "",
-    "ca": "",
-    "certname": "",
-    "keyname": "",
-    "caname": "",
-    "servername": "",
-    "verifyservercert": true,
-    "alpnprotocol": ""
-  },
-  {
-    "id": "a5f0c1d2e3b40020",
-    "type": "mqtt-broker",
-    "name": "HiveMQ Cloud",
-    "broker": "YOUR-CLUSTER-ID.s1.eu.hivemq.cloud",
-    "port": "8883",
-    "tls": "a5f0c1d2e3b40021",
-    "clientid": "",
-    "autoConnect": true,
-    "usetls": true,
-    "protocolVersion": "4",
-    "keepalive": "60",
-    "cleansession": true,
-    "autoUnsubscribe": true,
-    "birthTopic": "",
-    "birthQos": "0",
-    "birthRetain": "false",
-    "birthPayload": "",
-    "birthMsg": {},
-    "closeTopic": "",
-    "closeQos": "0",
-    "closeRetain": "false",
-    "closePayload": "",
-    "closeMsg": {},
-    "willTopic": "",
-    "willQos": "0",
-    "willRetain": "false",
-    "willPayload": "",
-    "willMsg": {},
-    "userProps": "",
-    "sessionExpiry": ""
-  },
-  {
-    "id": "a5f0c1d2e3b40101",
-    "type": "comment",
-    "z": "a5f0c1d2e3b40001",
-    "name": "Before you deploy: read the steps (double-click me)",
-    "info": "1. Replace T11 with your team ID in the two MQTT-in nodes (and in the group name).\n2. Double-click an MQTT-in node, click the pencil next to 'HiveMQ Cloud'.\n   Connection tab: Server = your Cluster URL, Port 8883, 'Use TLS' ticked.\n   Security tab: your HiveMQ username and password.\n3. Deploy. Open http://localhost:1880/dashboard/lab5",
-    "x": 210,
-    "y": 40,
-    "wires": []
-  },
-  {
-    "id": "a5f0c1d2e3b40102",
-    "type": "mqtt in",
-    "z": "a5f0c1d2e3b40001",
-    "name": "telemetry",
-    "topic": "iot/T11/telemetry",
-    "qos": "1",
-    "datatype": "json",
-    "broker": "a5f0c1d2e3b40020",
-    "nl": false,
-    "rap": true,
-    "rh": 0,
-    "inputs": 0,
-    "x": 150,
-    "y": 120,
-    "wires": [
-      [
-        "a5f0c1d2e3b40109"
-      ]
-    ]
-  },
-  {
-    "id": "a5f0c1d2e3b40109",
-    "type": "debug",
-    "z": "a5f0c1d2e3b40001",
-    "name": "raw telemetry",
-    "active": true,
-    "tosidebar": true,
-    "console": false,
-    "tostatus": false,
-    "complete": "payload",
-    "targetType": "msg",
-    "statusVal": "",
-    "statusType": "auto",
-    "x": 370,
-    "y": 120,
-    "wires": []
-  },
-  {
-    "id": "a5f0c1d2e3b40110",
-    "type": "comment",
-    "z": "a5f0c1d2e3b40001",
-    "name": "TODO: telemetry -> gauge + chart",
-    "info": "Add a function (or change) node that takes msg.payload.temp_c and sends it as msg.payload.\nWire it to a ui-gauge (group 'Device') and a ui-chart (group 'History').\nAdd at least one more value (pressure or knob).",
-    "x": 400,
-    "y": 180,
-    "wires": []
-  },
-  {
-    "id": "a5f0c1d2e3b4010a",
-    "type": "mqtt in",
-    "z": "a5f0c1d2e3b40001",
-    "name": "status (Last Will)",
-    "topic": "iot/T11/status",
-    "qos": "1",
-    "datatype": "utf8",
-    "broker": "a5f0c1d2e3b40020",
-    "nl": false,
-    "rap": true,
-    "rh": 0,
-    "inputs": 0,
-    "x": 150,
-    "y": 320,
-    "wires": [
-      [
-        "a5f0c1d2e3b4010b",
-        "a5f0c1d2e3b4010c"
-      ]
-    ]
-  },
-  {
-    "id": "a5f0c1d2e3b4010b",
-    "type": "ui-text",
-    "z": "a5f0c1d2e3b40001",
-    "group": "a5f0c1d2e3b40013",
-    "order": 1,
-    "width": 6,
-    "height": 1,
-    "name": "Device status text",
-    "label": "Device status",
-    "format": "{{msg.payload}}",
-    "layout": "row-spread",
-    "style": false,
-    "font": "",
-    "fontSize": 16,
-    "color": "#717171",
-    "wrapText": false,
-    "className": "",
-    "value": "payload",
-    "valueType": "msg",
-    "x": 400,
-    "y": 300,
-    "wires": []
-  },
-  {
-    "id": "a5f0c1d2e3b4010c",
-    "type": "function",
-    "z": "a5f0c1d2e3b40001",
-    "name": "offline detector (TODO)",
-    "func": "// TODO (Node-RED): fire an alert when the device goes offline.\n// msg.payload is \"online\" or \"offline\" (topic iot/<TEAM_ID>/status).\n// 1. Remember the previous value with context.get('state') / context.set('state', ...).\n// 2. If the value CHANGED to \"offline\", return { payload: \"ALERT: device offline at <time>\" }.\n//    The notification node shows msg.payload on the dashboard.\n// 3. Otherwise return null (nothing is sent).\n// Optional: also return a message when it changes back to \"online\".\nreturn null;\n",
-    "outputs": 1,
-    "timeout": 0,
-    "noerr": 0,
-    "initialize": "",
-    "finalize": "",
-    "libs": [],
-    "x": 400,
-    "y": 360,
-    "wires": [
-      [
-        "a5f0c1d2e3b4010d",
-        "a5f0c1d2e3b4010e"
-      ]
-    ]
-  },
-  {
-    "id": "a5f0c1d2e3b4010d",
-    "type": "ui-notification",
-    "z": "a5f0c1d2e3b40001",
-    "ui": "a5f0c1d2e3b40010",
-    "position": "top right",
-    "colorDefault": false,
-    "color": "#c62828",
-    "displayTime": "0",
-    "showCountdown": false,
-    "outputs": 1,
-    "allowDismiss": true,
-    "dismissText": "Dismiss",
-    "allowConfirm": false,
-    "confirmText": "Confirm",
-    "raw": false,
-    "className": "",
-    "name": "Offline alert (stays until dismissed)",
-    "x": 680,
-    "y": 340,
-    "wires": [
-      []
-    ]
-  },
-  {
-    "id": "a5f0c1d2e3b4010e",
-    "type": "debug",
-    "z": "a5f0c1d2e3b40001",
-    "name": "alerts",
-    "active": true,
-    "tosidebar": true,
-    "console": false,
-    "tostatus": false,
-    "complete": "payload",
-    "targetType": "msg",
-    "statusVal": "",
-    "statusType": "auto",
-    "x": 650,
-    "y": 400,
-    "wires": []
-  },
-  {
-    "id": "a5f0c1d2e3b4010f",
-    "type": "comment",
-    "z": "a5f0c1d2e3b40001",
-    "name": "Optional: email alert",
-    "info": "Install node-red-node-email (Menu > Manage palette), add an 'e-mail' output node, and wire it after 'offline detector'. Use an app password, never your UCI password. Not required for the rubric.",
-    "x": 400,
-    "y": 440,
-    "wires": []
-  }
 ]
