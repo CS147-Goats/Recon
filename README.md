@@ -17,8 +17,6 @@ Recon is a physical intrusion detection device that’s designed to alert the us
 
 ### 2. Wire the components
 
-## Wiring
-
 This table shows how the components should be wired into the ESP32.
 The components should also be wired into +3.3V and GND individually if they have power and ground pins.
 | Component | Signal | ESP32 GPIO | Notes |
