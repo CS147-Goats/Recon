@@ -67,11 +67,12 @@ On later boots, enter `FORGET` at the startup prompt to erase them. `STATUS` pri
 ### 5. Start the dashboard
 
 1. Install and run Node-RED.
-2. In the Node-RED editor, import `flows.json` from the repository root.
+2. In the Node-RED editor, import `flows.json` from the `nodered` directory in the repo.
 3. Install `node-red-dashboard` from the palette manager if it is not already available.
 4. Open each MQTT node's broker configuration and enter the HiveMQ cluster URL, port `8883`, MQTT username, and MQTT password used above. Keep TLS certificate verification enabled.
 5. Deploy the flow.
 6. Open `http://SERVERIP:1880/dashboard/lab5`, replacing `SERVERIP` with the IP address of the Node-RED server.
+7. Open the `Verify signed device payloads` node and change the `TRUSTED_PUBLIC_KEY_HEX` value to the public key given by the ESP32 in the Serial Monitor.
 
 The device publishes to `iot/recon/environment`, `iot/recon/events`, and `iot/recon/status`, and subscribes to `iot/recon/cmd`.
 
